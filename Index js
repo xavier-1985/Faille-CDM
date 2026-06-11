@@ -1,5 +1,5 @@
 const express = require('express');
-const fetch = require('node-fetch');
+const https = require('https');
 const app = express();
 
 app.use((req, res, next) => {
@@ -8,22 +8,26 @@ app.use((req, res, next) => {
   next();
 });
 
-app.get('/cotes', async (req, res) => {
-  try {
-    const url = 'https://api.the-odds-api.com/v4/sports/soccer_fifa_world_cup/odds/?apiKey=aa5e33dd5ba5d6d463f27191c792215d&regions=eu&markets=h2h,totals,btts&oddsFormat=decimal';
-    const response = await fetch(url);
-    const data = await response.json();
-    const matchs = data.map(m => ({
-      id: m.id,
-      equipe1: m.home_team,
-      equipe2: m.away_team,
-      date: m.commence_time,
-      marches: extractMarches(m.bookmakers)
-    }));
-    res.json({ ok: true, matchs });
-  } catch(e) {
-    res.json({ ok: false, erreur: e.message });
-  }
+app.get('/cotes', (req, res) => {
+  const url = 'https://api.the-odds-api.com/v4/sports/soccer_fifa_world_cup/odds/?apiKey=aa5e33dd5ba5d6d463f27191c792215d&regions=eu&markets=h2h,totals,btts&oddsFormat=decimal';
+  https.get(url, (resp) => {
+    let data = '';
+    resp.on('data', chunk => data += chunk);
+    resp.on('end', () => {
+      try {
+        const json = JSON.parse(data);
+        const matchs = json.map(m => ({
+          equipe1: m.home_team,
+          equipe2: m.away_team,
+          date: m.commence_time,
+          marches: extractMarches(m.bookmakers)
+        }));
+        res.json({ ok: true, matchs });
+      } catch(e) {
+        res.json({ ok: false, erreur: e.message });
+      }
+    });
+  }).on('error', e => res.json({ ok: false, erreur: e.message }));
 });
 
 app.get('/', (req, res) => res.json({ status: 'ok' }));
@@ -48,4 +52,5 @@ function extractMarches(bookmakers) {
   return r;
 }
 
-app.listen(3000, () => console.log('Serveur ok'));
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => console.log('Serveur ok port ' + PORT));
